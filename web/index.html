@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>器材借還站</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>器材借還站</span>
+      </a>
+      <span class="status-chip" id="connection" data-tone="neutral" role="status">正在讀取狀態</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="heading" aria-labelledby="page-title">
+      <h1 id="page-title">借還站看板</h1>
+      <form id="connection-form" class="connection-form">
+        <label for="board-address">AMB82 IP 位址</label>
+        <input id="board-address" name="address" placeholder="192.168.50.80" inputmode="decimal" autocomplete="off" required>
+        <button type="submit" id="connect">連線</button>
+        <p id="connection-message" class="message" role="status" hidden></p>
+      </form>
+    </section>
+
+    <section class="metrics" aria-label="借還站目前狀態">
+      <article class="card metric">
+        <p class="metric-label">超音波距離</p>
+        <div class="distance-reading"><strong id="distance">—</strong><span id="distance-unit" hidden>cm</span></div>
+        <p class="metric-detail" id="threshold">等待開發板回應</p>
+      </article>
+      <article class="card metric">
+        <p class="metric-label">相機狀態</p>
+        <strong class="metric-value" id="camera">—</strong>
+        <p class="metric-detail" id="camera-detail">等待開發板回應</p>
+      </article>
+      <article class="card metric">
+        <p class="metric-label" id="asset-label">水壺</p>
+        <strong class="metric-value" id="holder">—</strong>
+        <p class="metric-detail" id="holder-detail">等待開發板回應</p>
+      </article>
+    </section>
+
+    <div class="monitor-grid">
+      <section class="card camera-card" aria-labelledby="video-title">
+        <div class="section-head">
+          <h2 id="video-title">即時影像</h2>
+          <span class="status-chip compact" id="video-status" data-tone="neutral">待機</span>
+        </div>
+        <div class="video">
+          <img id="camera-feed" alt="借還區即時影像，含 YOLO 偵測框" hidden>
+          <div class="video-placeholder" id="video-placeholder">
+            <span class="camera-icon" aria-hidden="true"></span>
+            <p id="video-message">連線後可查看即時影像</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card detection-card" aria-labelledby="detection-title">
+        <div class="section-head"><h2 id="detection-title">辨識與讀卡</h2></div>
+        <dl class="detection-list">
+          <div>
+            <dt><span class="box-key person-key" aria-hidden="true"></span>人物</dt>
+            <dd id="person" data-tone="neutral">—</dd>
+          </div>
+          <div>
+            <dt><span class="box-key bottle-key" aria-hidden="true"></span>水壺／瓶類</dt>
+            <dd id="bottle" data-tone="neutral">—</dd>
+          </div>
+          <div>
+            <dt><span class="reader-key" aria-hidden="true"></span>RFID 讀卡器</dt>
+            <dd id="rfid" data-tone="neutral">—</dd>
+          </div>
+        </dl>
+        <p class="detection-help" id="detection-help">辨識框會顯示在即時影像上。</p>
+      </section>
+    </div>
+
+    <section class="card history-card" aria-labelledby="history-title">
+      <div class="section-head">
+        <h2 id="history-title">借還紀錄</h2>
+        <div class="history-controls">
+          <span id="history-count" class="muted"></span>
+          <button type="button" class="secondary danger-outline" id="clear-history" disabled>清除所有歷史紀錄</button>
+        </div>
+      </div>
+      <p id="history-message" class="history-message" role="status" hidden></p>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th scope="col">時間</th><th scope="col">器材</th><th scope="col">借用者</th><th scope="col">動作</th></tr>
+          </thead>
+          <tbody id="history">
+            <tr><td colspan="4" class="empty-history">正在讀取紀錄…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <nav id="history-pages" class="pagination" aria-label="借還紀錄頁碼" hidden>
+        <button type="button" class="secondary" id="previous-page">上一頁</button>
+        <span id="page-number" aria-live="polite"></span>
+        <button type="button" class="secondary" id="next-page">下一頁</button>
+      </nav>
+    </section>
+  </main>
+  <dialog class="confirm-dialog" id="clear-history-dialog" aria-labelledby="clear-history-title" aria-describedby="clear-history-description">
+    <form method="dialog">
+      <h2 id="clear-history-title">清除所有歷史紀錄？</h2>
+      <p id="clear-history-description">這會永久刪除看板上的所有借還紀錄。之後的借還會繼續記錄。</p>
+      <div class="dialog-actions">
+        <button class="secondary" value="cancel" autofocus>取消</button>
+        <button class="danger" value="clear">確認清除</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
