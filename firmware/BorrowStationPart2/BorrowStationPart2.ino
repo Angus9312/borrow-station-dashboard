@@ -62,6 +62,7 @@ uint32_t sessionId = 0;
 uint32_t bootToken[2] = {};
 bool sessionHasPerson = false;
 bool sessionRegistered = false;
+bool sessionBorrowed = false;
 
 // Match the resolution and frame rate of the working standalone camera probe.
 VideoSetting mainVideo(VIDEO_VGA, 10, VIDEO_H264, 0);
@@ -284,6 +285,7 @@ void stopCamera() {
 
 void beginSession() {
   ++sessionId;
+  sessionBorrowed = false;
   cameraStartFailed = !startCamera();
   if (cameraStartFailed) {
     lastCameraFailureAt = millis();
@@ -470,7 +472,10 @@ void pollCard() {
   }
   const bool returning = currentBorrower == borrower;
   currentBorrower = returning ? '-' : borrower;
-  if (cameraOn) sessionRegistered = true;
+  if (cameraOn) {
+    sessionRegistered = true;
+    sessionBorrowed |= !returning;
+  }
   logEvent(returning ? "return" : "borrow", borrower, cameraOn ? sessionId : 0);
 }
 
@@ -534,9 +539,9 @@ void sendStatus(int client) {
   char body[1600 + sizeof(asset)];
   const int prefixSize = snprintf(body, sizeof(body),
       "{\"distanceCm\":%s,\"nearCm\":%d,\"camera\":\"%s\",\"person\":%s,\"rfid\":%s,"
-      "\"bottle\":%s,\"asset\":\"",
+      "\"bottle\":%s,\"borrowed\":%s,\"asset\":\"",
       distance, kNearCm, cameraState(), personVisible() ? "true" : "false", rfidReady ? "true" : "false",
-      bottle ? "true" : "false");
+      bottle ? "true" : "false", sessionBorrowed ? "true" : "false");
   if (prefixSize < 0 || static_cast<size_t>(prefixSize) >= sizeof(body)) return;
 
   // Copy the name by bytes so the formatter cannot miscount its UTF-8 characters.

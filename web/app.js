@@ -9,6 +9,15 @@ const cameraLabels = {
   no_inference: ["已開啟", "等待 YOLO 回應"],
   start_failed: ["啟動失敗", "請檢查鏡頭接線"],
 };
+const recordingLabels = {
+  idle: "相機開啟時自動暫存錄影",
+  waiting: "等待錄影串流",
+  recording: "暫存錄影中",
+  discarding: "本段已成功借出，影片於相機關閉後清除",
+  discarded: "本段已成功借出，錄影已捨棄",
+  interrupted: "錄影中斷，未保留影片",
+  error: "未能儲存錄影，請確認 FFmpeg 與磁碟空間",
+};
 
 let addressLoaded = false;
 let currentGeneration = null;
@@ -92,6 +101,11 @@ function showStatus(status) {
   el("detection-help").textContent = online && status.bottle === null
     ? "目前韌體支援人物框。更新韌體後可查看瓶類框。"
     : "綠框標示人物，黃框標示瓶類。";
+  const recording = el("recording-status");
+  const recordingLabel = status.recordingState === "saved"
+    ? "已保留錄影 · " + status.recordingFile
+    : recordingLabels[status.recordingState] || recordingLabels.idle;
+  if (recording.textContent !== recordingLabel) recording.textContent = recordingLabel;
   showVideo(status);
 }
 

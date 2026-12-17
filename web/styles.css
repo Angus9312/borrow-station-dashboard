@@ -56,8 +56,9 @@ button:disabled { opacity: .5; cursor: default; }
 .compact { padding-block: 4px; }
 .monitor-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(238px, 1fr); gap: 16px; align-items: start; }
 .section-head { display: flex; justify-content: space-between; align-items: center; min-height: 59px; padding: 14px 20px; gap: 12px; }
-.video { aspect-ratio: 4 / 3; position: relative; background: #142b2d; overflow: hidden; border-radius: 0 0 12px 12px; display: grid; place-items: center; }
+.video { aspect-ratio: 4 / 3; position: relative; background: #142b2d; overflow: hidden; display: grid; place-items: center; }
 .video img { width: 100%; height: 100%; object-fit: contain; display: block; position: absolute; inset: 0; }
+.recording-status { padding: 12px 20px; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
 .video-placeholder { display: grid; justify-items: center; gap: 17px; padding: 18px; text-align: center; color: #d1e0de; font-size: .91rem; }
 .camera-icon { position: relative; border: 2px solid #76958f; width: 38px; height: 28px; border-radius: 7px; }
 .camera-icon::after { content: ""; position: absolute; width: 10px; height: 10px; top: 7px; left: 12px; border: 2px solid #76958f; border-radius: 50%; }

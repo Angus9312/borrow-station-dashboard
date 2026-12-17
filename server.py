@@ -26,6 +26,8 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 import webbrowser
 
+from recordings import Recordings
+
 ROOT = Path(__file__).resolve().parent
 PAGE_SIZE = 12
 POLL_SECONDS = 0.6
@@ -151,18 +153,21 @@ class History:
 class CameraFeed:
     """One FFmpeg connection to the board, shared by all dashboard tabs."""
 
-    def __init__(self, ffmpeg):
+    def __init__(self, ffmpeg, recordings=None):
         self.ffmpeg = ffmpeg
+        self.recordings = Recordings(recordings if ffmpeg else None)
         self.changed = threading.Condition()
         self.source = None
         self.generation = 0
         self.latest = None
         self.sequence = 0
         self.closed = False
+        self.worker = None
 
     def start(self):
         if self.ffmpeg:
-            threading.Thread(target=self.run, daemon=True, name="camera").start()
+            self.worker = threading.Thread(target=self.run, daemon=True, name="camera")
+            self.worker.start()
 
     def choose(self, source):
         with self.changed:
@@ -172,14 +177,28 @@ class CameraFeed:
                 self.latest = None
                 self.changed.notify_all()
 
+    def observe(self, address, status, source):
+        with self.changed:
+            self.recordings.observe(address, status, source)
+            self.choose(source)
+
+    def disconnect(self):
+        with self.changed:
+            self.recordings.end()
+            self.choose(None)
+
     def snapshot(self):
         with self.changed:
-            return self.generation, self.latest is not None
+            ready = self.latest is not None
+            return self.generation, ready, *self.recordings.snapshot(ready)
 
     def stop(self):
         with self.changed:
             self.closed = True
+            self.recordings.end()
             self.changed.notify_all()
+        if self.worker is not None:
+            self.worker.join()
 
     def active(self, generation):
         with self.changed:
@@ -225,15 +244,26 @@ class CameraFeed:
 
     def receive(self, source, generation):
         address, port, _, _ = source
+        with self.changed:
+            if not self.active(generation):
+                return
+            recording, part = self.recordings.start_part()
         command = [
-            self.ffmpeg, "-nostdin", "-loglevel", "error",
+            self.ffmpeg, "-stdin" if part is not None else "-nostdin", "-loglevel", "error",
             "-rtsp_transport", "tcp", "-timeout", "3000000",
             "-i", f"rtsp://{address}:{port}/",
-            "-an", "-vf", "fps=8", "-c:v", "mjpeg", "-q:v", "5",
+            "-map", "0:v:0", "-an", "-vf", "fps=8", "-c:v", "mjpeg", "-q:v", "5",
             "-f", "mpjpeg", "-boundary_tag", "stationframe", "-flush_packets", "1", "pipe:1",
         ]
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if part is not None:
+            command += ["-map", "0:v:0", "-an", "-c:v", "copy", "-f", "tee",
+                        f"[f=matroska:flush_packets=1:onfail=ignore]{part.name}|[f=null]/dev/null"]
+        process = None
+        received_frames = False
         try:
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       stdin=subprocess.PIPE if part is not None else None,
+                                       cwd=part.parent if part is not None else None)
             buffer = bytearray()
             last_frame = time.monotonic()
             while self.active(generation) and time.monotonic() - last_frame < 7:
@@ -247,19 +277,31 @@ class CameraFeed:
                     with self.changed:
                         if self.generation != generation or self.closed:
                             return
+                        received_frames = True
                         self.latest = frame
                         self.sequence += 1
                         last_frame = time.monotonic()
                         self.changed.notify_all()
         finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=1)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            process.stdout.close()
+            try:
+                if process is not None:
+                    if process.poll() is None:
+                        try:
+                            if part is not None:
+                                process.communicate(input=b"q\n", timeout=4)
+                            else:
+                                process.terminate()
+                                process.communicate(timeout=1)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.communicate()
+                    elif process.stdin is not None:
+                        process.stdin.close()
+                    process.stdout.close()
+            finally:
+                if recording is not None:
+                    with self.changed:
+                        self.recordings.complete_part(recording, received_frames)
 
     def run(self):
         while True:
@@ -297,7 +339,7 @@ class Station:
                 self.current = None
                 self.last_seen = 0.0
                 self.error = ""
-                self.video.choose(None)
+                self.video.disconnect()
                 self.changed.notify_all()
 
     def close(self):
@@ -309,7 +351,7 @@ class Station:
         with self.changed:
             online = self.current is not None and time.monotonic() - self.last_seen <= STALE_SECONDS
             status = self.current if online else {}
-            generation, video_ready = self.video.snapshot()
+            generation, video_ready, recording_state, recording_file = self.video.snapshot()
             return {
                 "address": self.address, "online": online, "error": self.error,
                 "distance": status.get("distanceCm"), "threshold": status.get("nearCm"),
@@ -319,6 +361,7 @@ class Station:
                 "videoReady": video_ready and online, "videoAvailable": bool(self.video.ffmpeg),
                 "videoGeneration": generation, "historyCount": self.history.count,
                 "historyRevision": self.history.revision,
+                "recordingState": recording_state, "recordingFile": recording_file,
             }
 
     def history_page(self, page):
@@ -358,7 +401,7 @@ class Station:
                 if status is not None:
                     self.current = status
                     self.last_seen = time.monotonic()
-                    self.video.choose(self.stream_source(address, status))
+                    self.video.observe(address, status, self.stream_source(address, status))
                     try:
                         self.history.add(address, status, self.asset)
                     except sqlite3.Error as error:
@@ -474,7 +517,7 @@ def main():
     parser.add_argument("--open", action="store_true", help="啟動後用預設瀏覽器開啟")
     args = parser.parse_args()
 
-    video = CameraFeed(shutil.which("ffmpeg"))
+    video = CameraFeed(shutil.which("ffmpeg"), args.database.parent / "recordings")
     station = Station(args.board, args.asset, History(args.database), video)
     with ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, station=station)) as server:
         video.start()
